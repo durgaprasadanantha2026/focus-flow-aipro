@@ -1,0 +1,14 @@
+services:
+  app:
+    build: .
+    # Host loopback only: the app and its Worker stay off the local network.
+    ports:
+      - "127.0.0.1:5173:5173"
+    env_file:
+      - .env
+    volumes:
+      # Keep the local D1 database and the compiled Worker between restarts.
+      - app-state:/app/.wrangler
+
+volumes:
+  app-state:

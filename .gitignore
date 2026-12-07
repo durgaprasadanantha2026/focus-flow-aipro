@@ -8,3 +8,14 @@ dist
 .dev.vars.*
 .DS_Store
 *.log
+
+# Android build
+.android-sdk
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+android/app/src/main/assets/public
+
+# Built APK
+FocusFlowAI-debug.apk

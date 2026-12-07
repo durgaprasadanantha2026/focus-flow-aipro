@@ -1,110 +1,135 @@
-# AI chat
+Here is the rewritten `README.md`—cleaned up with crisp formatting, clear sections, a quick-reference table, and exact technical accuracy so it reads like a polished, production-ready repository guide.
 
-A chat app on the Freebuff API: conversations in a sidebar, streamed replies
-rendered as Markdown, a model picker, stop and regenerate, and a daily limit per
-user. It runs on Freebuff Sites with Sign in with Freebuff and D1, and
-everything is scoped to the signed-in user. The API key stays on the server.
+```markdown
+# AI Chat
 
-Most customisation is one file: `src/shared/config.ts` holds the name, the
-assistant's instructions, the models people may pick, the limits and the
-suggestions on an empty chat.
+A user-scoped AI chat application built on the **Freebuff API** and deployed on **Freebuff Sites** with **Sign in with Freebuff** authentication and **Cloudflare D1** persistence.
 
-## Run it
+## Overview
+* **User-Scoped Conversations:** Full sidebar history (create, rename, delete) isolated strictly to the signed-in user.
+* **Real-Time Streaming:** Server-Sent Events (SSE) streamed replies rendered safely as Markdown (raw HTML stripped; external links open in new tabs).
+* **Response Controls:** Switch between allowlisted models, stop generation mid-stream (preserving partial output), and regenerate replies.
+* **Usage Guardrails:** Enforces per-user daily UTC message limits, context history caps, and maximum output tokens.
+* **Single-File Customization:** Branding, assistant instructions, allowed models, limits, and starter suggestions are configured in `src/shared/config.ts`.
 
-```sh
+---
+
+## Quick Start
+
+```bash
 bun install
-bun run dev        # http://localhost:5173 with local D1 (Miniflare)
-bun run build      # dist/client (assets) + dist/ai_chat/index.js (Worker)
+bun run dev        # Starts http://localhost:5173 with local D1 (Miniflare)
+bun run build      # Builds dist/client (assets) and dist/ai_chat/index.js (Worker)
+
 ```
 
-On localhost without a `FREEBUFF_CLIENT_ID`, the app signs you in as a local
-development user and seeds one sample conversation. Until an API key is
-configured, the app shows a setup card with a link to get one; it unlocks on
-its own when the key arrives.
+### Local Development Behavior
 
-## The API key
+* When running on `localhost` without `FREEBUFF_CLIENT_ID`, the app signs you in as a **loopback-only local development user** and seeds one sample conversation.
+* If `FREEBUFF_API_KEY` is not yet configured, the app displays a setup card with a link to generate a key and automatically unlocks once the key is detected.
 
-The Worker calls the Freebuff API with `FREEBUFF_API_KEY` from its environment.
-The key is a live credential that spends the owner's prepaid credits:
+---
 
-- Never ask for it in chat, print it, log it, commit it, or put it in browser
-  code. The app only ever tells the browser whether a key is set.
-- Locally it lives in `.env` (see `.env.example`), which Git ignores and
-  Wrangler reads. Do not add a `.dev.vars` file: when one exists, Wrangler
-  stops reading `.env`.
-- The owner creates and funds a key at <https://freebuff.com/account/api>
-  (Freebuff Desktop: Account → Developer API). Desktop can write the key into
-  this project's `.env` from that page. In Freebuff Cloud, the owner adds it as
-  a project secret named `FREEBUFF_API_KEY` in the project's settings; it reaches
-  the dev server through `.env.local` on the next turn.
-- On Freebuff Sites, after the first deploy, the owner sets `FREEBUFF_API_KEY` in
-  Sites → Secrets (or you use `sites_set_secret` with a file the owner provided,
-  without reading it). Deploy once before setting secrets.
-- Suggest a monthly spend limit on the key, named after this app. The key's
-  limits are the hard ceiling; the app's limits below are the soft one.
+## Configuration (`src/shared/config.ts`)
 
-`FREEBUFF_BASE_URL` is optional and defaults to `https://freebuff.com/api/v1/paid`.
+Customize the app from `src/shared/config.ts` without modifying Worker or UI internals:
 
-## How the Freebuff API works
+* **Identity:** `name` and `tagline`
+* **Behavior:** Assistant `system` prompt
+* **Models:** `MODELS` (drives both the frontend model picker and backend allowlist) and `DEFAULT_MODEL`
+* **Limits:** `DAILY_MESSAGE_LIMIT`, `MAX_MESSAGE_CHARS`, `MAX_CONTEXT_MESSAGES`, and `MAX_OUTPUT_TOKENS`
+* **Onboarding:** Empty-chat starter `suggestions`
 
-It is OpenAI-compatible: `POST {base}/chat/completions` with `model`,
-`messages`, `max_tokens` and optionally `stream`, authenticated with
-`Authorization: Bearer fb_live_…`. `GET {base}/models` (no auth needed) lists
-the models with `capabilities.streaming`; only some stream, and `stream: true`
-on one that does not is a 400, so `src/worker/ai.ts` checks first and yields
-the whole reply at once when streaming is off. Unknown request fields are
-rejected; images, audio and embeddings are not supported.
+---
 
-Errors come as `{ "error": { "code", "message" } }`: `401 invalid_api_key`,
-`402 insufficient_funds`, `403 key_disabled`/`model_not_allowed`,
-`404 model_not_found`, `429 rate_limit`/`spend_limit`, `503` when a model is
-unavailable. `ai.ts` maps each to a sentence the app can show. Requests are
-billed from the key owner's prepaid balance by tokens, at the rates the
-dashboard shows per model; a reply the API refuses costs nothing.
+## API Key & Environment Setup
 
-## Connect it to Freebuff Sites
+The Worker authenticates with the Freebuff API using `FREEBUFF_API_KEY` from its server environment. Because this is a live credential that draws from the owner's prepaid balance:
 
-1. `sites_create`, then `sites_add_storage` for D1 named `DB`.
-2. `sites_enable_auth` (pass `http://localhost:5173` as the local origin while
-   developing). Put the development variables in `.env` to use real accounts
-   locally.
-3. `bun run build`, then `sites_deploy` with `deploy.json`.
-4. The owner sets `FREEBUFF_API_KEY` in Sites → Secrets. Until then the deployed
-   app shows the setup card.
+* **Keep it strictly server-side:** Never ask for the key in chat, print/log it, commit it to Git, or expose it in browser code. The Worker only reports a boolean indicating whether a key is present.
+* **Local Environment (`.env`):** Store `FREEBUFF_API_KEY` in `.env` (see `.env.example`, ignored by Git). **Do not create a `.dev.vars` file**, as Wrangler stops reading `.env` when `.dev.vars` exists.
+* **Obtaining & Funding a Key:** Create and fund a key at [freebuff.com/account/api](https://freebuff.com/account/api) (or in **Freebuff Desktop → Account → Developer API**, which can write `.env` directly). Configure a monthly spend limit named after this app as a hard ceiling alongside the app's daily user limits.
+* **Freebuff Cloud & Sites:**
+* **Freebuff Cloud:** Add `FREEBUFF_API_KEY` as a project secret (injected into `.env.local` on the next turn).
+* **Freebuff Sites:** Deploy once first, then set `FREEBUFF_API_KEY` under **Sites → Secrets** (or via `sites_set_secret`).
 
-Sign in with Freebuff is required on a deployed site: without it nobody can
-chat, because every reply spends the owner's credits.
 
-## Where things are
 
-- `src/shared/config.ts`: name, tagline, system prompt, `MODELS` (the picker
-  and the server-side allowlist), `DEFAULT_MODEL`, `DAILY_MESSAGE_LIMIT`,
-  context and length caps, suggestions.
-- `src/worker/` is the Hono API. `ai.ts` talks to the Freebuff API (model
-  capabilities, streaming, error mapping). `routes/chat.ts` is one turn: it
-  checks the limits, stores the question, streams the reply as server-sent
-  events and stores it when done, keeping a stopped reply's partial text.
-  `routes/conversations.ts` lists, renames and deletes chats;
-  `routes/account.ts` serves `/me` (capabilities and today's usage) and
-  `/models`. `db.ts` owns the schema (created on first request), `auth.ts`
-  the Freebuff integration and the loopback-only development user, `seed.ts`
-  the sample conversation.
-- `src/app/` is the React app. `pages/Chat.tsx` is the thread and composer;
-  `lib/turn.ts` holds the reply in flight so it survives the move from `/` to
-  `/c/:id`; `lib/stream.ts` reads the event stream; `components/Markdown.tsx`
-  renders replies (no raw HTML, links open in a new tab); `components/ui.tsx`
-  holds the primitives.
-- `src/styles.css` holds the design tokens and the reply typography.
-  Everything rounded is a squircle via `corner-shape`; true circles use the
-  `round` class.
+### Environment Variables
 
-## Security notes
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `FREEBUFF_API_KEY` | Yes | — | Live server-side Freebuff API key (`fb_live_…`). |
+| `FREEBUFF_BASE_URL` | No | `https://freebuff.com/api/v1/paid` | Base URL for the OpenAI-compatible Freebuff API. |
+| `FREEBUFF_CLIENT_ID` | Deployed | Loopback dev user | Enables Sign in with Freebuff authentication. |
 
-Every `/api/*` route requires a signed-in user and scopes queries by
-`owner_sub`; mutations must be same-origin. The Worker refuses any model that is
-not in `MODELS`, caps messages at `MAX_MESSAGE_CHARS`, sends at most
-`MAX_CONTEXT_MESSAGES` of history and `MAX_OUTPUT_TOKENS` per reply, and allows
-`DAILY_MESSAGE_LIMIT` replies per user per UTC day (counting stopped and
-regenerated ones; refused requests are free). Keep these when extending the
-app, and keep the development user loopback-only: on a deployed origin it must
-never activate. Personalised responses are `Cache-Control: private, no-store`.
+---
+
+## Freebuff API Integration Details
+
+* **Endpoint & Auth:** OpenAI-compatible `POST {base}/chat/completions` (`model`, `messages`, `max_tokens`, optional `stream`) with `Authorization: Bearer fb_live_…`.
+* **Streaming Capability Check:** `GET {base}/models` (unauthenticated) exposes `capabilities.streaming`. Sending `stream: true` to a non-streaming model returns `400`, so `src/worker/ai.ts` verifies capabilities first and returns the full response in one chunk when streaming is unsupported.
+* **Supported Modalities:** Text chat only; unknown request fields, images, audio, and embeddings are rejected.
+* **Billing & Error Mapping:** Requests are billed from the owner's prepaid balance by token usage; API refusals cost nothing. `ai.ts` maps `{ "error": { "code", "message" } }` responses (`401 invalid_api_key`, `402 insufficient_funds`, `403 key_disabled/model_not_allowed`, `404 model_not_found`, `429 rate_limit/spend_limit`, `503` unavailable) into clear user-facing messages.
+
+---
+
+## Deploying to Freebuff Sites
+
+> **Important:** **Sign in with Freebuff** is mandatory on deployed sites so unauthenticated visitors cannot spend the site owner's API credits.
+
+1. Run `sites_create`, then attach a D1 database named `DB` via `sites_add_storage`.
+2. Enable authentication via `sites_enable_auth` (pass `http://localhost:5173` as the local origin during development; copy the development variables into `.env` to test real accounts locally).
+3. Build and deploy:
+```bash
+bun run build
+
+```
+
+
+Deploy using `sites_deploy` with `deploy.json`.
+4. Add `FREEBUFF_API_KEY` in **Sites → Secrets** (the app shows the setup card until this secret is set).
+
+---
+
+## Project Architecture
+
+```text
+src/
+├── shared/
+│   └── config.ts               # App identity, system prompt, model allowlist, limits, suggestions
+├── worker/                     # Hono backend API
+│   ├── ai.ts                   # Freebuff API client, streaming check, error mapping
+│   ├── auth.ts                 # Sign in with Freebuff & loopback-only development user
+│   ├── db.ts                   # D1 schema initialization (runs on first request)
+│   ├── seed.ts                 # Sample conversation seeder for local development
+│   └── routes/
+│       ├── account.ts          # GET /me (capabilities & daily usage) and GET /models
+│       ├── chat.ts             # Turn handling, quota checks, SSE streaming, partial reply saving
+│       └── conversations.ts    # List, rename, and delete user conversations
+├── app/                        # React frontend
+│   ├── pages/
+│   │   └── Chat.tsx            # Thread view and message composer
+│   ├── lib/
+│   │   ├── stream.ts           # SSE stream parser
+│   │   └── turn.ts             # Preserves in-flight reply state across / to /c/:id navigation
+│   └── components/
+│       ├── Markdown.tsx        # Safe Markdown renderer (no raw HTML, links open in new tab)
+│       └── ui.tsx              # UI primitives
+└── styles.css                  # Design tokens, reply typography, squircle corner-shape styles
+
+```
+
+---
+
+## Security & Operational Guardrails
+
+* **Authentication & Tenant Isolation:** Every `/api/*` endpoint requires an authenticated user and scopes all D1 queries by `owner_sub`.
+* **Origin Enforcement:** State-mutating requests must originate from the same origin.
+* **Request & Quota Caps:** The Worker rejects models outside `MODELS`, caps message inputs at `MAX_MESSAGE_CHARS`, sends at most `MAX_CONTEXT_MESSAGES` of history, limits replies to `MAX_OUTPUT_TOKENS`, and enforces `DAILY_MESSAGE_LIMIT` per user per UTC day (stopped and regenerated turns count toward the limit; API refusals do not).
+* **Loopback-Only Dev Auth:** The mock development user activates exclusively on loopback origins and is disabled in production deployments.
+* **Cache Headers:** Personalized API responses include `Cache-Control: private, no-store`.
+
+```
+
+```

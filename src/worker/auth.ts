@@ -18,13 +18,23 @@ export const DEV_USER: FreebuffUser = {
   email_verified: true,
 }
 
+// Guest mode: with no Sign in with Freebuff client configured, the app opens
+// straight into the workspace on any domain instead of asking for an account.
+// Every visitor shares this one local identity, so treat the deployment as
+// single-user. Set FREEBUFF_CLIENT_ID and APP_ORIGIN to require real sign-in.
+export const GUEST_USER: FreebuffUser = {
+  sub: 'guest',
+  name: 'Guest',
+  email_verified: true,
+}
+
 export function isLoopback(request: Request): boolean {
   return LOOPBACK.has(new URL(request.url).hostname)
 }
 
-export function authMode(env: Env, request: Request): 'freebuff' | 'development' | 'off' {
+export function authMode(env: Env, request: Request): 'freebuff' | 'development' | 'guest' {
   if (env.FREEBUFF_CLIENT_ID && env.APP_ORIGIN) return 'freebuff'
-  return !env.FREEBUFF_CLIENT_ID && !env.APP_ORIGIN && isLoopback(request) ? 'development' : 'off'
+  return !env.FREEBUFF_CLIENT_ID && !env.APP_ORIGIN && isLoopback(request) ? 'development' : 'guest'
 }
 
 let cached: { key: string; auth: FreebuffAuth } | undefined
@@ -51,11 +61,12 @@ export function getAuth(env: Env): FreebuffAuth | null {
 export async function currentUser(env: Env, request: Request): Promise<FreebuffUser | null> {
   const auth = getAuth(env)
   if (auth) return auth.getUser(request)
-  return authMode(env, request) === 'development' ? DEV_USER : null
+  return authMode(env, request) === 'development' ? DEV_USER : GUEST_USER
 }
 
-export function appOrigin(env: Env, request: Request): string | null {
-  return env.APP_ORIGIN || (authMode(env, request) === 'development' ? new URL(request.url).origin : null)
+/** The origin mutations must come from; only Sign in with Freebuff sets it in advance. */
+export function appOrigin(env: Env, request: Request): string {
+  return env.APP_ORIGIN || new URL(request.url).origin
 }
 
 /** Requires a signed-in user and, for mutations, a same-origin request. */
@@ -63,7 +74,7 @@ export const requireUser: MiddlewareHandler<AppContext> = async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
   const request = c.req.raw
   const origin = appOrigin(c.env, request)
-  if (request.method !== 'GET' && request.method !== 'HEAD' && (!origin || !isSameOriginRequest(request, origin))) {
+  if (request.method !== 'GET' && request.method !== 'HEAD' && !isSameOriginRequest(request, origin)) {
     return c.json({ error: 'Cross-origin request refused.' }, 403)
   }
   const user = await currentUser(c.env, request)

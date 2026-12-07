@@ -26,7 +26,7 @@ account.get('/me', async (c) => {
     capabilities: {
       ai: aiConfigured(c.env),
       database: true,
-      auth: mode === 'freebuff' ? 'freebuff' : 'development',
+      auth: mode,
     },
     usage: { used: await repliesToday(db, user.sub), limit: DAILY_MESSAGE_LIMIT, resetsAt: utcDay().end },
   }

@@ -35,7 +35,7 @@ export interface Me {
     /** An API key is configured on the server. Never the key itself. */
     ai: boolean
     database: boolean
-    auth: 'freebuff' | 'development'
+    auth: 'freebuff' | 'development' | 'guest'
   }
   usage: { used: number; limit: number; resetsAt: number }
 }

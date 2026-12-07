@@ -27,7 +27,16 @@ export function Settings() {
       ),
     },
     { label: 'Database', ok: me.capabilities.database, detail: 'D1 via the DB binding' },
-    { label: 'Sign in with Freebuff', ok: me.capabilities.auth === 'freebuff', detail: me.capabilities.auth === 'freebuff' ? 'FREEBUFF_CLIENT_ID is set' : 'Using the local development user' },
+    {
+      label: 'Sign in with Freebuff',
+      ok: me.capabilities.auth === 'freebuff',
+      detail:
+        me.capabilities.auth === 'freebuff'
+          ? 'FREEBUFF_CLIENT_ID is set'
+          : me.capabilities.auth === 'guest'
+            ? 'Not configured — the app runs as a guest, no account'
+            : 'Using the local development user',
+    },
   ]
   return (
     <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
@@ -47,6 +56,8 @@ export function Settings() {
                 <input type="hidden" name="returnTo" value="/" />
                 <Button type="submit">Sign out</Button>
               </form>
+            ) : me.capabilities.auth === 'guest' ? (
+              <Badge tone="neutral">Guest mode</Badge>
             ) : (
               <Badge tone="warning">Development user</Badge>
             )}

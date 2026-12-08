@@ -11,6 +11,7 @@ import { Landing } from './pages/Landing'
 import { Settings } from './pages/Settings'
 import { SetupNeeded, SignIn } from './pages/SignIn'
 import { BubbleTransition } from './components/BubbleTransition'
+import { PeelTransition } from './components/PeelTransition'
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15_000 } } })
 
@@ -36,9 +37,16 @@ function Gate() {
 
 export function App() {
   const [bubbleKey, setBubbleKey] = useState(0)
+  const [peelKey, setPeelKey] = useState(0)
+
   useEffect(() => {
-    const id = setTimeout(() => setBubbleKey((prev: number) => prev + 1), 100)
-    return () => clearTimeout(id)
+    const bubbleId = setTimeout(() => setBubbleKey((prev: number) => prev + 1), 100)
+    return () => clearTimeout(bubbleId)
+  }, [])
+
+  useEffect(() => {
+    const peelId = setTimeout(() => setPeelKey((prev: number) => prev + 1), 200)
+    return () => clearTimeout(peelId)
   }, [])
 
   return (
@@ -53,6 +61,7 @@ export function App() {
           </Routes>
         </BrowserRouter>
         <BubbleTransition animate={true} key={bubbleKey} />
+        <PeelTransition fromLight={true} key={peelKey} />
       </ToastProvider>
     </QueryClientProvider>
   )

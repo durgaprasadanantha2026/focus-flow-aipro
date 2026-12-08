@@ -252,6 +252,21 @@
   }
 }
 
+/* Theme switch: colours cross-fade instead of snapping. The class is added for
+   the length of the fade only, so nothing else gets slower. */
+html.theme-fade,
+html.theme-fade *,
+html.theme-fade *::before,
+html.theme-fade *::after {
+  transition:
+    background-color 380ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 380ms cubic-bezier(0.4, 0, 0.2, 1),
+    color 380ms cubic-bezier(0.4, 0, 0.2, 1),
+    fill 380ms cubic-bezier(0.4, 0, 0.2, 1),
+    stroke 380ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 380ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
 /* Light theme overrides */
 html.light {
   --color-bg: #F7F7F5;

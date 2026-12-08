@@ -15,6 +15,7 @@ import {
   Timer,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -26,9 +27,12 @@ import { streamChat, simplifyContent, analyzeContent } from '../../lib/aiClient'
 import { Sun, Moon } from 'lucide-react'
 import { getTheme, toggleTheme, type Theme } from '../../lib/theme'
 import { getLocalEngine } from '../../lib/localAi'
+import { getProfile, saveProfile, type Profile } from '../../lib/profile'
 import { useChatHistory, appendChatMessage } from '../../lib/aiSession'
 import { checkAiReady } from '../../lib/aiClient'
 import { cx } from '../lib/cx'
+import { FocusMark } from '../components/FocusMark'
+import { Welcome } from '../components/Welcome'
 import { Markdown } from '../components/Markdown'
 import { PracticePanel } from '../components/PracticePanel'
 import { Button, Menu as PopoverMenu, Spinner, useToast } from '../components/ui'
@@ -491,6 +495,8 @@ function ChatPanel({
 export function FocusFlow() {
   const timer = useTimer()
   const toast = useToast()
+  const [profile, setProfile] = useState<Profile | null>(() => getProfile())
+  const [justJoined, setJustJoined] = useState(false)
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
   // On phones only one column is on screen at a time; these are the tabs.
@@ -647,6 +653,16 @@ export function FocusFlow() {
     }
   }
 
+  const joinAs = (rawName: string) => {
+    const next = saveProfile(rawName)
+    // A first-time user starts from a clean slate, then everything is tracked.
+    timer.resetProgress()
+    setProfile(next)
+    setJustJoined(true)
+    setMobilePane('focus')
+    toast(`Have a great study start, ${next.name}!`, 'neutral')
+  }
+
   const folders = ['All', ...Array.from(new Set(notes.map((n) => n.folder)))]
   const filteredNotes = notes.filter((n) => {
     if (folder !== 'All' && n.folder !== folder) return false
@@ -659,6 +675,8 @@ export function FocusFlow() {
       ? `# ${activeNote.title}\n\n${activeNote.content}${activeNote.simplified ? '\n\n## Simplified\n' + activeNote.simplified : ''}`
       : notes.map((n) => `# ${n.title}\n\n${n.content}`).join('\n\n---\n\n')
 
+  if (!profile) return <Welcome onSubmit={joinAs} />
+
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       {/* Header */}
@@ -666,7 +684,10 @@ export function FocusFlow() {
         <button onClick={() => setLeftOpen((v) => !v)} className="hidden text-muted hover:text-fg md:block">
           <Menu className="size-4" />
         </button>
-        <span className="text-[15px] font-semibold tracking-tight">{BRAND}</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <FocusMark size={22} />
+          <span className="truncate text-[15px] font-semibold tracking-tight">{BRAND}</span>
+        </div>
         <button onClick={() => setTheme(toggleTheme())} aria-label="Toggle theme" className="grid size-8 shrink-0 place-items-center rounded-tile text-muted hover:bg-surface-2 hover:text-fg">
           {theme === 'light' ? <Moon className="size-4" /> : <Sun className="size-4" />}
         </button>
@@ -782,6 +803,22 @@ export function FocusFlow() {
           )}
         >
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                {justJoined && (
+                  <div className="flex items-start gap-2 rounded-card border border-accent/40 bg-accent-soft px-3 py-2.5">
+                    <Sparkles className="mt-0.5 size-4 shrink-0 text-accent" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-semibold">Have a great study start, {profile.name}!</p>
+                      <p className="mt-0.5 text-[11.5px] text-muted">You're at zero. Press Start and your first session counts toward today.</p>
+                    </div>
+                    <button
+                      onClick={() => setJustJoined(false)}
+                      aria-label="Dismiss greeting"
+                      className="rounded-tile p-1 text-muted hover:bg-surface hover:text-fg"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                )}
                 {/* On phones the header stats are hidden, so show them here. */}
                 <div className="flex items-center justify-between rounded-card bg-surface-2 px-3 py-2 text-[12px] md:hidden">
                   <span>

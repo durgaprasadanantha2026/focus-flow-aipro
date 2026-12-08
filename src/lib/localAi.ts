@@ -18,6 +18,13 @@ export const LOCAL_MODELS: LocalModel[] = [
     // ~350 MB of weights: downloads in well under a minute on a normal connection.
     contextChars: 4000,
   },
+  {
+    id: 'google-gemma-4b-it-q4f16_1-MLC',
+    label: 'Gemma 4 · 4B',
+    short: 'Gemma 4',
+    // ~1.2 GB of weights: downloads in a few minutes on a normal connection.
+    contextChars: 8000,
+  },
 ]
 
 /** Optional override from VITE_LOCAL_MODEL_ID. */

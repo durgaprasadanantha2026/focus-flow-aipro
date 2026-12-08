@@ -49,6 +49,21 @@ export function App() {
     return () => clearTimeout(peelId)
   }, [])
 
+  useEffect(() => {
+    let lastTheme = localStorage.getItem('theme')
+    const check = () => {
+      const current = localStorage.getItem('theme')
+      if (current !== lastTheme) {
+        setBubbleKey((prev: number) => prev + 1)
+        setPeelKey((prev: number) => prev + 1)
+        lastTheme = current
+      }
+      requestAnimationFrame(check)
+    }
+    const id = requestAnimationFrame(check)
+    return () => cancelAnimationFrame(id)
+  }, [])
+
   return (
     <QueryClientProvider client={client}>
       <ToastProvider>

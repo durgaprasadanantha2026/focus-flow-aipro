@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'motion/react'
+
 import {
   ChevronLeft,
   FileText,
@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  Timer,
   Volume2,
   VolumeX,
 } from 'lucide-react'
@@ -210,7 +211,7 @@ function NotesPanel({
         <input
           value={note.title}
           onChange={(e) => onChange({ title: e.target.value })}
-          className="flex-1 bg-transparent text-[15px] font-semibold outline-none"
+          className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none"
           placeholder="Note title"
         />
         <div className="flex items-center gap-1">
@@ -228,7 +229,7 @@ function NotesPanel({
           </button>
         </div>
       </div>
-      <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
         <button
           onClick={onSimplify}
           disabled={simplifying || !note.content.trim()}
@@ -385,7 +386,7 @@ function ChatPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-line px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
         <h3 className="text-[13px] font-semibold">AI Tutor</h3>
         <div className="flex items-center gap-1 rounded-tile bg-surface-2 p-0.5">
           <button
@@ -492,6 +493,8 @@ export function FocusFlow() {
   const toast = useToast()
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
+  // On phones only one column is on screen at a time; these are the tabs.
+  const [mobilePane, setMobilePane] = useState<'focus' | 'notes' | 'tutor'>('notes')
   const [rightTab, setRightTab] = useState<'tutor' | 'practice'>('tutor')
   const [notes, setNotes] = useState<Note[]>([])
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null)
@@ -659,16 +662,16 @@ export function FocusFlow() {
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       {/* Header */}
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface px-4">
-        <button onClick={() => setLeftOpen((v) => !v)} className="text-muted hover:text-fg">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-surface px-3 md:gap-3 md:px-4">
+        <button onClick={() => setLeftOpen((v) => !v)} className="hidden text-muted hover:text-fg md:block">
           <Menu className="size-4" />
         </button>
         <span className="text-[15px] font-semibold tracking-tight">{BRAND}</span>
-        <div className="mx-4 flex-1">
+        <button onClick={() => setTheme(toggleTheme())} aria-label="Toggle theme" className="grid size-8 shrink-0 place-items-center rounded-tile text-muted hover:bg-surface-2 hover:text-fg">
+          {theme === 'light' ? <Moon className="size-4" /> : <Sun className="size-4" />}
+        </button>
+        <div className="hidden flex-1 md:mx-4 md:block">
           <div className="flex items-center gap-3">
-            <button onClick={() => setTheme(toggleTheme())} aria-label="Toggle theme" className="grid size-8 place-items-center rounded-tile text-muted hover:bg-surface-2 hover:text-fg">
-              {theme === 'light' ? <Moon className="size-4" /> : <Sun className="size-4" />}
-            </button>
             <div className="text-[12px] text-muted">
               Today: {Math.floor(timer.focusToday / 3600)}h {Math.floor((timer.focusToday % 3600) / 60)}m /
               {editingGoal ? (
@@ -708,26 +711,26 @@ export function FocusFlow() {
               />
             </div>
             <span className="text-[12px] text-warning">🔥 {timer.streak}-day streak</span>
-            <button
-              onClick={() => {
-                setGoalInput(String(Math.round(timer.focusGoal / 60)))
-                setSettingsOpen(true)
-              }}
-              className="rounded-tile px-2.5 py-1 text-[14px] font-bold text-blue-500 hover:bg-blue-500/10 hover:text-blue-600"
-              title="Focus settings"
-            >
-              ⚙
-            </button>
           </div>
         </div>
-        <button onClick={() => setRightOpen((v) => !v)} className="text-muted hover:text-fg">
+        <button
+          onClick={() => {
+            setGoalInput(String(Math.round(timer.focusGoal / 60)))
+            setSettingsOpen(true)
+          }}
+          className="ml-auto rounded-tile px-2.5 py-1 text-[14px] font-bold text-blue-500 hover:bg-blue-500/10 hover:text-blue-600"
+          title="Focus settings"
+        >
+          ⚙
+        </button>
+        <button onClick={() => setRightOpen((v) => !v)} className="hidden text-muted hover:text-fg md:block">
           <MessageSquare className="size-4" />
         </button>
       </header>
 
       {settingsOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-[320px] rounded-card bg-surface p-5 shadow-card">
+          <div className="w-[320px] max-w-[calc(100vw-2rem)] rounded-card bg-surface p-5 shadow-card">
             <h3 className="text-[15px] font-semibold">Focus settings</h3>
             <div className="mt-4 space-y-3">
               <label className="block text-[12px] text-muted">Daily goal (minutes)</label>
@@ -771,16 +774,28 @@ export function FocusFlow() {
       {/* Body */}
       <div className="flex flex-1 overflow-hidden">
         {/* Left column */}
-        <AnimatePresence initial={false}>
-          {leftOpen && (
-            <motion.aside
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 300, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="flex shrink-0 flex-col overflow-hidden border-r border-line bg-surface"
-            >
+        <aside
+          className={cx(
+            'min-h-0 flex-col overflow-hidden border-line bg-surface md:w-[300px] md:shrink-0 md:border-r',
+            mobilePane === 'focus' ? 'flex flex-1' : 'hidden',
+            leftOpen ? 'md:flex' : 'md:hidden',
+          )}
+        >
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                {/* On phones the header stats are hidden, so show them here. */}
+                <div className="flex items-center justify-between rounded-card bg-surface-2 px-3 py-2 text-[12px] md:hidden">
+                  <span>
+                    <span className="text-muted">Today </span>
+                    <span className="font-semibold tabular-nums">
+                      {Math.floor(timer.focusToday / 3600)}h {Math.floor((timer.focusToday % 3600) / 60)}m
+                    </span>
+                    <span className="text-faint">
+                      {' '}
+                      / {Math.floor(timer.focusGoal / 3600)}h {Math.floor((timer.focusGoal % 3600) / 60)}m goal
+                    </span>
+                  </span>
+                  <span className="text-warning">🔥 {timer.streak}d</span>
+                </div>
                 {/* Timer Card */}
                 <div className="rounded-card bg-surface-2 p-4 text-center">
                   <div className="relative mx-auto" style={{ width: 180, height: 180 }}>
@@ -792,7 +807,7 @@ export function FocusFlow() {
                       <span className="text-[11px] text-muted">{timer.running ? 'Running' : 'Paused'}</span>
                     </div>
                   </div>
-                  <div className="mt-3 flex justify-center gap-1.5">
+                  <div className="mt-3 flex flex-wrap justify-center gap-1.5">
                     {(['pomodoro', 'deep', 'stopwatch'] as const).map((m) => (
                       <button
                         key={m}
@@ -887,21 +902,24 @@ export function FocusFlow() {
                   <p className="text-[10px] text-faint">Spotify playback requires a Spotify account; embeds play 30s previews without Premium.</p>
                 </div>
               </div>
-            </motion.aside>
-          )}
-        </AnimatePresence>
+        </aside>
 
         {/* Center column */}
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg">
+        <main
+          className={cx(
+            'min-w-0 flex-col overflow-hidden bg-bg md:flex md:flex-1',
+            mobilePane === 'notes' ? 'flex flex-1' : 'hidden',
+          )}
+        >
           {/* Note tabs / search */}
-          <div className="flex items-center gap-2 border-b border-line bg-surface px-3 py-2">
-            <div className="relative flex-1">
+          <div className={cx('flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2', activeNote && 'hidden md:flex')}>
+            <div className="relative min-w-[150px] flex-1">
               <Search className="absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search notes…"
-                className="w-full rounded-tile bg-surface-2 py-1.5 pl-7 pr-3 text-[12px] outline-none"
+                className="w-full rounded-tile bg-surface-2 py-2 pl-7 pr-3 text-[12px] outline-none"
               />
             </div>
             <select
@@ -1064,15 +1082,13 @@ export function FocusFlow() {
         </main>
 
         {/* Right column */}
-        <AnimatePresence initial={false}>
-          {rightOpen && (
-            <motion.aside
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 340, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="flex shrink-0 flex-col overflow-hidden border-l border-line bg-surface"
-            >
+        <aside
+          className={cx(
+            'min-h-0 flex-col overflow-hidden border-line bg-surface md:w-[340px] md:shrink-0 md:border-l',
+            mobilePane === 'tutor' ? 'flex flex-1' : 'hidden',
+            rightOpen ? 'md:flex' : 'md:hidden',
+          )}
+        >
               <div className="flex shrink-0 gap-1 border-b border-line px-2 py-1.5">
                 <button
                   onClick={() => setRightTab('tutor')}
@@ -1094,10 +1110,32 @@ export function FocusFlow() {
                   <PracticePanel noteContext={noteContextForChat} />
                 )}
               </div>
-            </motion.aside>
-          )}
-        </AnimatePresence>
+        </aside>
       </div>
+
+      {/* Phone tabs: one column at a time */}
+      <nav className="flex min-h-14 shrink-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Sections">
+        {(
+          [
+            ['focus', Timer, 'Focus'],
+            ['notes', FileText, 'Notes'],
+            ['tutor', MessageSquare, 'AI Tutor'],
+          ] as const
+        ).map(([pane, Icon, label]) => (
+          <button
+            key={pane}
+            onClick={() => setMobilePane(pane)}
+            aria-current={mobilePane === pane}
+            className={cx(
+              'flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
+              mobilePane === pane ? 'text-accent' : 'text-muted',
+            )}
+          >
+            <Icon className="size-[19px]" />
+            {label}
+          </button>
+        ))}
+      </nav>
     </div>
   )
 }

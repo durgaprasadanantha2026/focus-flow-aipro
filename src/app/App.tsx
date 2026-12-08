@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 
+import { useState, useEffect } from 'react'
+
 import { Spinner, ToastProvider } from './components/ui'
 import { ApiError, useMe } from './lib/api'
 import { FocusFlow } from './pages/FocusFlow'
@@ -8,6 +10,7 @@ import { WaterEffect } from './components/WaterEffect'
 import { Landing } from './pages/Landing'
 import { Settings } from './pages/Settings'
 import { SetupNeeded, SignIn } from './pages/SignIn'
+import { BubbleTransition } from './components/BubbleTransition'
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15_000 } } })
 
@@ -32,6 +35,12 @@ function Gate() {
 }
 
 export function App() {
+  const [bubbleKey, setBubbleKey] = useState(0)
+  useEffect(() => {
+    const id = setTimeout(() => setBubbleKey((prev: number) => prev + 1), 100)
+    return () => clearTimeout(id)
+  }, [])
+
   return (
     <QueryClientProvider client={client}>
       <ToastProvider>
@@ -43,6 +52,7 @@ export function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
+        <BubbleTransition animate={true} key={bubbleKey} />
       </ToastProvider>
     </QueryClientProvider>
   )

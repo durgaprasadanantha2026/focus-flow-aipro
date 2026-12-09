@@ -1,4 +1,4 @@
-import { CreateMLCEngine, prebuiltAppConfig, type MLCEngine, type AppConfig } from '@mlc-ai/web-llm'
+import { CreateMLCEngine, prebuiltAppConfig, hasModelInCache, type MLCEngine, type AppConfig } from '@mlc-ai/web-llm'
 
 // The in-browser model. Everything runs on WebGPU via WebLLM: no API key, no server.
 // The id exists in this @mlc-ai/web-llm version's prebuiltAppConfig.
@@ -8,22 +8,50 @@ export type LocalModel = {
   short: string
   /** How much note text we safely feed into this model's context window. */
   contextChars: number
+  /** Rough download size, shown in the picker. */
+  size: string
 }
 
+/**
+ * Free WebLLM models. The weights come from the public MLC CDN, need no API
+ * key, and are cached in the browser after the first download. Every id here
+ * must exist in the installed @mlc-ai/web-llm prebuiltAppConfig.
+ */
 export const LOCAL_MODELS: LocalModel[] = [
   {
     id: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
     label: 'Qwen 2.5 · 0.5B',
     short: 'Qwen 2.5',
-    // ~350 MB of weights: downloads in well under a minute on a normal connection.
     contextChars: 4000,
+    size: '0.4 GB',
   },
   {
-    id: 'google-gemma-4b-it-q4f16_1-MLC',
-    label: 'Gemma 4 · 4B',
-    short: 'Gemma 4',
-    // ~1.2 GB of weights: downloads in a few minutes on a normal connection.
+    id: 'Llama-3.2-3B-Instruct-q4f16_1-MLC',
+    label: 'Llama 3.2 · 3B',
+    short: 'Llama 3.2',
+    contextChars: 6000,
+    size: '1.9 GB',
+  },
+  {
+    id: 'Phi-4-mini-instruct-q4f16_1-MLC',
+    label: 'Phi-4 mini · 3.8B',
+    short: 'Phi-4 mini',
+    contextChars: 6000,
+    size: '2.4 GB',
+  },
+  {
+    id: 'Qwen3.5-4B-q4f16_1-MLC',
+    label: 'Qwen 3.5 · 4B',
+    short: 'Qwen 3.5',
+    contextChars: 6000,
+    size: '2.4 GB',
+  },
+  {
+    id: 'Qwen3.5-9B-q4f16_1-MLC',
+    label: 'Qwen 3.5 · 9B',
+    short: 'Qwen 3.5 9B',
     contextChars: 8000,
+    size: '5.3 GB',
   },
 ]
 
@@ -33,6 +61,58 @@ const ENV_MODEL_ID = (import.meta.env.VITE_LOCAL_MODEL_ID as string | undefined)
 const MODEL_BASE_URL = (import.meta.env.VITE_MODEL_BASE_URL as string | undefined)?.replace(/\/$/, '')
 
 const STORAGE_KEY = 'focusflow-ai-model'
+
+/** How hard the model should think before it answers. */
+export const THINKING_LEVELS = ['low', 'med', 'high', 'max'] as const
+export type ThinkingLevel = (typeof THINKING_LEVELS)[number]
+
+const THINKING_KEY = 'focusflow-thinking-level'
+
+const THINKING: Record<ThinkingLevel, { label: string; temperature: number; maxTokens: number; guidance: string }> = {
+  low: { label: 'Low', temperature: 0.2, maxTokens: 512, guidance: '' },
+  med: { label: 'Med', temperature: 0.4, maxTokens: 1024, guidance: '' },
+  high: {
+    label: 'High',
+    temperature: 0.45,
+    maxTokens: 2048,
+    guidance:
+      'Think step by step before you answer. Check each fact against the notes, and keep every definition, formula and number.',
+  },
+  max: {
+    label: 'Max',
+    temperature: 0.5,
+    maxTokens: 3072,
+    guidance:
+      'Think very carefully. Reason in steps, check every claim against the notes, look for gaps, and then give a short final answer with citations.',
+  },
+}
+
+let thinkingLevel: ThinkingLevel = 'max'
+try {
+  const saved = localStorage.getItem(THINKING_KEY)
+  if (saved && (THINKING_LEVELS as readonly string[]).includes(saved)) thinkingLevel = saved as ThinkingLevel
+} catch {
+  // localStorage can be unavailable; keep the default.
+}
+
+export function getThinkingLevel(): ThinkingLevel {
+  return thinkingLevel
+}
+
+export function getThinkingLabel(level: ThinkingLevel = thinkingLevel): string {
+  return THINKING[level].label
+}
+
+export function setThinkingLevel(level: ThinkingLevel): ThinkingLevel {
+  if (!(THINKING_LEVELS as readonly string[]).includes(level)) return thinkingLevel
+  thinkingLevel = level
+  try {
+    localStorage.setItem(THINKING_KEY, level)
+  } catch {
+    // Ignore: the choice still applies for this session.
+  }
+  return thinkingLevel
+}
 export const DEFAULT_LOCAL_MODEL_ID = LOCAL_MODELS.find((m) => m.id === ENV_MODEL_ID)?.id || LOCAL_MODELS[0].id
 
 function readStoredModel(): string {
@@ -96,6 +176,15 @@ const pending = new Map<string, Promise<MLCEngine>>()
 
 export function isModelLoaded(id: string = activeModelId): boolean {
   return engines.has(id)
+}
+
+/** True when every weight file of the model is already stored on this device. */
+export async function isModelDownloaded(id: string): Promise<boolean> {
+  try {
+    return await hasModelInCache(id, buildAppConfig(id))
+  } catch {
+    return false
+  }
 }
 
 const MAX_LOAD_ATTEMPTS = 3
@@ -226,10 +315,19 @@ export async function* localComplete(
   onProgress?: (text: string) => void,
 ): AsyncGenerator<string> {
   const engine = await getLocalEngine(onProgress)
+  const level = THINKING[thinkingLevel]
+  // WebLLM requires one system message, and it must be the first one.
+  let guided = messages
+  if (level.guidance && !messages.some((m) => m.content.includes(level.guidance))) {
+    guided =
+      messages[0]?.role === 'system'
+        ? [{ role: 'system', content: `${messages[0].content}\n\n${level.guidance}` }, ...messages.slice(1)]
+        : [{ role: 'system', content: level.guidance }, ...messages]
+  }
   const chunks = await engine.chat.completions.create({
-    messages,
-    temperature: 0.4,
-    max_tokens: 1024,
+    messages: guided,
+    temperature: level.temperature,
+    max_tokens: level.maxTokens,
     stream: true,
   })
   for await (const chunk of chunks) {

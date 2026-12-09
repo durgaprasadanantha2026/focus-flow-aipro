@@ -6,6 +6,7 @@ import {
   Menu,
   MessageSquare,
   MoreHorizontal,
+  Paperclip,
   Pause,
   Play,
   Plus,
@@ -17,7 +18,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 
 import { BRAND } from '../../shared/config'
 import { getSoundEngine, SOUND_PRESETS, CHANNEL_LABELS, type ChannelId } from '../../audio/soundEngine'
@@ -26,11 +27,25 @@ import { useTimer } from '../../lib/useTimer'
 import { streamChat, simplifyContent, analyzeContent } from '../../lib/aiClient'
 import { Sun, Moon } from 'lucide-react'
 import { getTheme, toggleTheme, type Theme } from '../../lib/theme'
-import { getLocalEngine } from '../../lib/localAi'
+import {
+  getLocalEngine,
+  LOCAL_MODELS,
+  switchLocalModel,
+  getActiveLocalModelId,
+  isModelLoaded,
+  isModelDownloaded,
+  THINKING_LEVELS,
+  getThinkingLevel,
+  setThinkingLevel,
+  resetLocalEngine,
+  type ThinkingLevel,
+} from '../../lib/localAi'
 import { getProfile, saveProfile, type Profile } from '../../lib/profile'
+import { readFileText, isSupportedFile, type FileText as AttachedFile } from '../../lib/readFile'
 import { useChatHistory, appendChatMessage } from '../../lib/aiSession'
 import { checkAiReady } from '../../lib/aiClient'
 import { cx } from '../lib/cx'
+import { MODEL_GUIDE, THINKING_GUIDE } from '../lib/modelGuide'
 import { FocusMark } from '../components/FocusMark'
 import { Welcome } from '../components/Welcome'
 import { Markdown } from '../components/Markdown'
@@ -306,6 +321,164 @@ function NotesPanel({
   )
 }
 
+// ---------- Local model picker ----------
+function LocalModelBar({ disabled }: { disabled: boolean }) {
+  const [modelId, setModelId] = useState(getActiveLocalModelId)
+  const [loaded, setLoaded] = useState(() => isModelLoaded(getActiveLocalModelId()))
+  const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState('')
+  const [level, setLevel] = useState<ThinkingLevel>(getThinkingLevel)
+  const [downloaded, setDownloaded] = useState<Record<string, boolean>>({})
+  const toast = useToast()
+  const model = LOCAL_MODELS.find((m) => m.id === modelId) ?? LOCAL_MODELS[0]
+
+  const refreshDownloaded = useCallback(async () => {
+    const entries = await Promise.all(
+      LOCAL_MODELS.map(async (m) => [m.id, await isModelDownloaded(m.id)] as const),
+    )
+    setDownloaded(Object.fromEntries(entries))
+  }, [])
+
+  useEffect(() => {
+    refreshDownloaded()
+  }, [refreshDownloaded])
+
+  const choose = (id: string) => {
+    const next = switchLocalModel(id)
+    setModelId(next)
+    setLoaded(isModelLoaded(next))
+    setProgress('')
+  }
+
+  const chooseLevel = (next: ThinkingLevel) => {
+    setLevel(setThinkingLevel(next))
+  }
+
+  const downloadAll = async () => {
+    setBusy(true)
+    const previous = modelId
+    try {
+      for (let i = 0; i < LOCAL_MODELS.length; i++) {
+        const m = LOCAL_MODELS[i]
+        const next = switchLocalModel(m.id)
+        setModelId(next)
+        setLoaded(isModelLoaded(next))
+        setProgress(`(${i + 1}/${LOCAL_MODELS.length}) ${m.label} · ${m.size}`)
+        await getLocalEngine((t) => setProgress(`(${i + 1}/${LOCAL_MODELS.length}) ${m.label} · ${t}`))
+        // Free the GPU memory now that the weights are cached on disk.
+        resetLocalEngine(next)
+        refreshDownloaded()
+      }
+      toast('All models are downloaded', 'neutral')
+    } catch (e: any) {
+      toast(e?.message ?? 'Could not download every model', 'danger')
+    } finally {
+      const back = switchLocalModel(previous)
+      setModelId(back)
+      setLoaded(isModelLoaded(back))
+      setBusy(false)
+      setProgress('')
+    }
+  }
+
+  const download = async () => {
+    setBusy(true)
+    setProgress('Starting download…')
+    try {
+      await getLocalEngine((t) => setProgress(t))
+      setLoaded(true)
+      refreshDownloaded()
+      toast(`${model.short} is ready`, 'neutral')
+    } catch (e: any) {
+      toast(e?.message ?? 'Could not load the model', 'danger')
+    } finally {
+      setBusy(false)
+      setProgress('')
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-1.5">
+      <select
+        value={modelId}
+        onChange={(e) => choose(e.target.value)}
+        disabled={busy || disabled}
+        aria-label="AI model"
+        className="max-w-[190px] rounded-tile border border-line-strong bg-surface px-1.5 py-1 text-[11px] outline-none focus:border-accent disabled:opacity-50"
+      >
+        {LOCAL_MODELS.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.label} · {m.size}
+            {downloaded[m.id] ? ' · downloaded' : ''}
+          </option>
+        ))}
+      </select>
+      <div className="flex items-center gap-0.5 rounded-tile bg-surface-2 p-0.5" role="group" aria-label="Thinking level">
+        {THINKING_LEVELS.map((l) => (
+          <button
+            key={l}
+            onClick={() => chooseLevel(l)}
+            aria-pressed={level === l}
+            title={`Thinking level: ${l}`}
+            className={cx(
+              'rounded-tile px-1.5 py-0.5 text-[11px] font-medium capitalize',
+              level === l ? 'bg-surface text-fg shadow-card' : 'text-muted hover:text-fg',
+            )}
+          >
+            {l === 'med' ? 'Med' : l.charAt(0).toUpperCase() + l.slice(1)}
+          </button>
+        ))}
+      </div>
+      {loaded ? (
+        <span className="rounded-tile bg-surface-2 px-2 py-1 text-[11px] text-muted">Loaded</span>
+      ) : (
+        <button
+          onClick={download}
+          disabled={busy || disabled}
+          className="rounded-tile bg-accent-soft px-2 py-1 text-[11px] font-medium text-fg disabled:opacity-50"
+          title="The weights download once and stay in your browser"
+        >
+          {busy ? 'Downloading…' : `Download ${model.size}`}
+        </button>
+      )}
+      {!loaded && !busy && <span className="text-[11px] text-faint">Free, no API key</span>}
+      <button
+        onClick={downloadAll}
+        disabled={busy || disabled}
+        className="rounded-tile bg-surface-2 px-2 py-1 text-[11px] font-medium text-muted hover:text-fg disabled:opacity-50"
+        title="Download every model once; they stay cached in this browser"
+      >
+        Download all
+      </button>
+      <span className="w-full text-[11px] text-muted">Thinking: {level === 'med' ? 'medium' : level}</span>
+      <details className="w-full text-[11px] text-muted">
+        <summary className="cursor-pointer select-none text-faint hover:text-fg">About the models and thinking levels</summary>
+        <ul className="mt-1.5 space-y-1.5">
+          {MODEL_GUIDE.map((g) => (
+            <li key={g.id}>
+              <span className="font-medium text-fg">{g.name}</span>
+              <span className="text-muted"> · {g.size} · {g.speed}</span>
+              <span className="block text-faint">{g.bestFor} {g.needs}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 font-medium text-fg">Thinking levels</p>
+        <ul className="mt-1 space-y-0.5 text-faint">
+          {THINKING_GUIDE.map((t) => (
+            <li key={t.level}>
+              <span className="text-muted">{t.level}:</span> {t.text}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-faint">
+          All five models are free, need no API key, and run in your browser. After one download they also work offline.
+        </p>
+      </details>
+      {progress && <span className="w-full truncate text-[11px] text-muted">{progress}</span>}
+    </div>
+  )
+}
+
 // ---------- AI Chat Panel ----------
 function ChatPanel({
   noteContext,
@@ -335,6 +508,30 @@ function ChatPanel({
   const [loading, setLoading] = useState(false)
   const [streaming, setStreaming] = useState('')
   const [aiError, setAiError] = useState('')
+  const [attached, setAttached] = useState<AttachedFile[]>([])
+  const [reading, setReading] = useState('')
+  const [openText, setOpenText] = useState<string | null>(null)
+  const attachRef = useRef<HTMLInputElement>(null)
+
+  const pickFiles = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = ''
+    for (const file of files) {
+      if (!isSupportedFile(file)) {
+        toast(`${file.name} is not a file I can read. Use an image, a PDF or a text document.`, 'danger')
+        continue
+      }
+      setReading(`Reading ${file.name}…`)
+      try {
+        const result = await readFileText(file, setReading)
+        setAttached((list) => [...list.filter((x) => x.name !== result.name), result].slice(0, 3))
+      } catch (err: any) {
+        toast(err?.message ?? `Could not read ${file.name}`, 'danger')
+      } finally {
+        setReading('')
+      }
+    }
+  }
 
   const lastTextRef = useRef('')
   const toast = useToast()
@@ -344,17 +541,22 @@ function ChatPanel({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, streaming])
 
-  const send = async (text: string) => {
-    if (!text.trim() || loading) return
-    const userMsg = { role: 'user' as const, content: text.trim() }
+  const send = async (text: string, files: AttachedFile[] = attached) => {
+    const body = text.trim() || (files.length ? 'Please read the attached file and summarize it.' : '')
+    if (!body || loading) return
+    const attachBlock = files.map((f) => `--- Attached file: ${f.name} (${f.kind}) ---\n${f.text}`).join('\n\n')
+    const modelText = attachBlock ? `${body}\n\n${attachBlock}` : body
+    const shown = attachBlock ? `${body}\n\n*Attached: ${files.map((f) => f.name).join(', ')}*` : body
+    const userMsg = { role: 'user' as const, content: shown }
     appendChatMessage(userMsg)
     setInput('')
+    setAttached([])
     setLoading(true)
     setStreaming('')
     setAiError('')
-    lastTextRef.current = text.trim()
+    lastTextRef.current = body
     try {
-      const history = [...messages, userMsg].map((m) => ({ role: m.role, content: m.content }))
+      const history = [...messages, { role: 'user' as const, content: modelText }].map((m) => ({ role: m.role, content: m.content }))
       const server = await checkAiReady()
       if (!server) {
         setStreaming('Loading local AI model (first time may take a minute)…')
@@ -419,6 +621,7 @@ function ChatPanel({
           </button>
         ))}
       </div>
+      <LocalModelBar disabled={loading || aiReady === false} />
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-3">
         {aiReady === false && (
           <div className="rounded-card bg-surface-2 p-3 text-[12px]">
@@ -427,7 +630,9 @@ function ChatPanel({
           </div>
         )}
         {messages.length === 0 && !streaming && aiReady !== false && (
-          <p className="text-[12px] text-muted">Ask anything about your notes. I'll cite the exact sections.</p>
+          <p className="text-[12px] text-muted">
+            Ask anything about your notes or general topics. Attach an image, a PDF or a document, and I will read it.
+          </p>
         )}
         {messages.map((m, i) => (
           <div key={i} className={cx('rounded-card px-3 py-2 text-[13px]', m.role === 'user' ? 'ml-6 bg-accent-soft' : 'mr-2 bg-surface shadow-card')}>
@@ -465,7 +670,56 @@ function ChatPanel({
         <div ref={bottomRef} />
       </div>
       <div className="border-t border-line p-2">
+        {attached.length > 0 && (
+          <div className="mb-2 space-y-1">
+            {attached.map((f) => (
+              <div key={f.name} className="flex items-start gap-2 rounded-tile bg-surface-2 px-2 py-1 text-[11px]">
+                <span className="min-w-0 flex-1">
+                  <button
+                    onClick={() => setOpenText((v) => (v === f.name ? null : f.name))}
+                    className="font-medium text-fg underline decoration-dotted"
+                    title="Show the text I read from this file"
+                  >
+                    {f.name}
+                  </button>
+                  <span className="text-muted"> · {f.kind} · {f.text.length.toLocaleString()} characters read</span>
+                  {f.warning && <span className="mt-0.5 block text-faint">{f.warning}</span>}
+                  {openText === f.name && (
+                    <pre className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-tile bg-surface p-2 text-[11px] text-fg">
+                      {f.text}
+                    </pre>
+                  )}
+                </span>
+                <button
+                  onClick={() => setAttached((list) => list.filter((x) => x !== f))}
+                  aria-label={`Remove ${f.name}`}
+                  className="text-muted hover:text-fg"
+                >
+                  <X className="size-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {reading && <p className="mb-1 text-[11px] text-muted">{reading}</p>}
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => attachRef.current?.click()}
+            disabled={loading || aiReady === false || attached.length >= 3}
+            aria-label="Attach a file"
+            title="Attach an image, PDF or document"
+            className="grid size-8 shrink-0 place-items-center rounded-control text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-50"
+          >
+            <Paperclip className="size-4" />
+          </button>
+          <input
+            ref={attachRef}
+            type="file"
+            multiple
+            accept="image/*,application/pdf,.pdf,.txt,.md,.markdown,.csv,.tsv,.json,.log,.html,.htm,.rtf,.py,.js,.jsx,.ts,.tsx,.sh,.bash,.yml,.yaml,.xml,.ini,.properties,.css,.sql,.tex,.srt,.vtt"
+            className="hidden"
+            onChange={pickFiles}
+          />
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -475,12 +729,12 @@ function ChatPanel({
                 send(input)
               }
             }}
-            placeholder="Ask about your notes…"
+            placeholder="Ask anything, or attach a file…"
             className="flex-1 rounded-control border border-line-strong bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent"
           />
           <button
             onClick={() => send(input)}
-            disabled={loading || !input.trim() || aiReady === false}
+            disabled={loading || (!input.trim() && attached.length === 0) || aiReady === false}
             className="rounded-control bg-accent px-3 py-2 text-[12px] font-medium text-white disabled:opacity-50"
           >
             Send
@@ -567,24 +821,19 @@ export function FocusFlow() {
   }
 
   const uploadDocument = async (file: File) => {
-    const name = file.name
-    const ext = name.toLowerCase().split('.').pop() || ''
-    const textTypes = ['txt', 'md', 'markdown', 'csv', 'json', 'log', 'html', 'htm', 'rtf']
-    if (!textTypes.includes(ext)) {
-      toast(`Unsupported file type: .${ext}. Upload a text-based document (.txt, .md, .csv, .json).`, 'danger')
+    if (!isSupportedFile(file)) {
+      toast(`${file.name} is not a file I can read. Use an image, a PDF or a text document.`, 'danger')
       return
     }
+    toast(`Reading ${file.name}…`, 'neutral')
     try {
-      let text = await file.text()
-      if (ext === 'html' || ext === 'htm') {
-        // strip tags crudely
-        text = text.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-      }
-      const n = newNote({ title: name, content: text, folder: 'Documents' })
+      const result = await readFileText(file)
+      const folder = result.kind === 'image' ? 'Scans' : 'Documents'
+      const n = newNote({ title: result.name.replace(/\.[^.]+$/, ''), content: result.text, folder })
       await saveNote(n)
       await refreshNotes()
       setActiveNoteId(n.id)
-      toast(`Imported ${name}`, 'neutral')
+      toast(result.warning ? `Imported ${file.name}. ${result.warning}` : `Imported ${file.name}`, 'neutral')
     } catch (e: any) {
       toast(e?.message ?? 'Could not read file', 'danger')
     }
@@ -680,7 +929,7 @@ export function FocusFlow() {
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       {/* Header */}
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-surface px-3 md:gap-3 md:px-4">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-surface px-2 md:gap-3 md:px-2">
         <button onClick={() => setLeftOpen((v) => !v)} className="hidden text-muted hover:text-fg md:block">
           <Menu className="size-4" />
         </button>
@@ -690,6 +939,12 @@ export function FocusFlow() {
         </div>
         <button onClick={() => setTheme(toggleTheme())} aria-label="Toggle theme" className="grid size-8 shrink-0 place-items-center rounded-tile text-muted hover:bg-surface-2 hover:text-fg">
           {theme === 'light' ? <Moon className="size-4" /> : <Sun className="size-4" />}
+        </button>
+        <button
+          className="rounded-tile px-2 py-1 text-[12px] font-medium text-fg hover:bg-surface-2 hover:text-fg"
+          onClick={() => alert("On Android, open Chrome or Edge over HTTPS, tap the menu (\u22EE), then tap 'Install app' (older phones show 'Add to home screen'). This creates a WebAPK.")}
+        >
+          Install App
         </button>
         <div className="hidden flex-1 md:mx-4 md:block">
           <div className="flex items-center gap-3">
@@ -985,7 +1240,7 @@ export function FocusFlow() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".txt,.md,.markdown,.csv,.json,.log,.html,.htm,.rtf"
+              accept="image/*,application/pdf,.pdf,.txt,.md,.markdown,.csv,.tsv,.json,.log,.html,.htm,.rtf,.py,.js,.jsx,.ts,.tsx,.sh,.bash,.yml,.yaml,.xml,.ini,.properties,.css,.sql,.tex,.srt,.vtt"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0]

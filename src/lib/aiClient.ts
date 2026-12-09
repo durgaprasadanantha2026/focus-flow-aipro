@@ -57,7 +57,7 @@ async function readError(res: Response, fallback: string): Promise<string> {
 }
 
 const SYSTEM_BASE =
-  "You are FocusFlow AI Tutor, a focused study assistant. Be concise, accurate, and grounded in the user's notes. Never invent facts that are not in the notes."
+  'You are FocusFlow AI Tutor, a helpful study assistant and chatbot. Answer clearly and accurately. When notes or attachments (documents, PDFs, images) are given, use them first and cite sections as [From: Section]. If they do not cover the question, answer from general knowledge and say that the answer is not from the notes. Never invent a fact that you say is in the notes.'
 
 /** Keep local prompts inside the small in-browser context windows. */
 const MAX_LOCAL_TURNS = 6
@@ -69,7 +69,7 @@ function localMessages(
   const model = getActiveLocalModel()
   const notes = noteContext.trim().slice(0, model.contextChars)
   const system = notes
-    ? `${SYSTEM_BASE}\n\nHere are the user's notes:\n---\n${notes}\n---\nAnswer using only these notes and cite sections as [From: Section]. If the notes do not cover something, say so plainly.`
+    ? `${SYSTEM_BASE}\n\nHere are the user's notes and attached files:\n---\n${notes}\n---\nUse them first and cite sections as [From: Section]. If they do not cover something, answer from general knowledge and say so plainly.`
     : SYSTEM_BASE
   const history = messages.slice(-MAX_LOCAL_TURNS).map((m) => ({ role: m.role, content: m.content }))
   return [{ role: 'system' as const, content: system }, ...history]

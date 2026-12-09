@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { ArrowRight, Brain, Moon, NotebookPen, Sun, Timer, Volume2 } from 'lucide-react'
 import { getTheme, toggleTheme, type Theme } from '../../lib/theme'
+import { MODEL_GUIDE } from '../lib/modelGuide'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 
@@ -143,7 +144,32 @@ export function Landing() {
               </li>
             </ul>
             <p className="mt-6 text-[12px] text-faint">
-              Runs on Qwen 2.5 inside your browser — no account, no API key, and your notes never leave your device.
+              Runs inside your browser — no account, no API key, and your notes never leave your device.
+            </p>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-[1120px] px-5 pb-16 sm:px-8">
+          <div className="rounded-card bg-surface p-6 shadow-card sm:p-8">
+            <h2 className="text-[22px] font-semibold tracking-[-0.02em]">Five free models, one picker</h2>
+            <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-muted">
+              Pick the model that fits your device and your question. Each one downloads once and is then cached
+              in your browser.
+            </p>
+            <ul className="mt-5 divide-y divide-line">
+              {MODEL_GUIDE.map((m) => (
+                <li key={m.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] font-semibold">{m.name}</p>
+                    <p className="mt-0.5 text-[13px] leading-relaxed text-muted">{m.bestFor}</p>
+                  </div>
+                  <p className="shrink-0 text-[12px] text-faint">{m.size} · {m.speed}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-5 text-[12px] leading-relaxed text-faint">
+              Each model has four thinking levels: Low, Med, High and Max. Max makes the model reason in steps and
+              check the notes before it answers, which is slower but more careful.
             </p>
           </div>
         </section>

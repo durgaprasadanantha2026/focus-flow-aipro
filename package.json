@@ -19,12 +19,14 @@
     "lucide-react": "^1.60.0",
     "motion": "^14.4.0",
     "openai": "^7.71.0",
+    "pdfjs-dist": "^6.5.438",
     "picomatch": "^4.0.7",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",
     "react-router": "^8.5.0",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@capacitor/android": "^9.1.1",

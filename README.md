@@ -132,4 +132,16 @@ src/
 
 ```
 
+## Screenshots
+
+![Landing hero](docs/screenshots/landing.png)
+
+![Landing models section](docs/screenshots/landing-models.png)
+
+![App focus view](docs/screenshots/app-focus.png)
+
+![App AI tutor view](docs/screenshots/app-tutor.png)
+
+![Mobile tutor view](docs/screenshots/mobile-tutor.png)
+
 ```
